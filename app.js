@@ -39,7 +39,7 @@ function home() {
   ${open ? `<a class="btn main" style="width:100%;margin-bottom:12px" href="#run/${open.id}">풀던 ${open.kind === 'q' ? '문제' : '빈칸'} 이어하기 (${Object.keys(open.sel).length}/${open.items.length})</a>` : ''}
   <div class="row"><a class="btn ${open ? '' : 'main'}" href="#theory">이론 보기</a><a class="btn" href="#cloze">빈칸 채우기</a><a class="btn" href="#quiz">문제 풀기</a></div>
   <h2>이론 진도</h2><div class="card">${rows}</div>
-  <p class="sub" id="off">${offText()}</p><p class="sub">시제품입니다. ‘가스의 흐름’과 ‘기타 가스 관련법 활용’ 두 단원만 들어 있고, 문제는 모두 직접 만든 예상문제입니다.</p>`;
+  <p class="sub" id="off">${offText()}</p><p class="sub">지금 들어 있는 단원: ${[...new Set(C.theory.map(t => secOf(t.topic)))].map(s => esc(SEC.get(s))).join(', ')}. 문제는 모두 직접 만든 예상문제입니다.</p>`;
   $('#apply')?.addEventListener('click', () => { waiting.postMessage('apply'); });
 }
 const offText = () => offline === true ? '✓ 오프라인 준비 완료' : offline === false ? '오프라인 자료를 받는 중입니다. 인터넷 연결을 유지해 주세요.' : '이 화면에서는 오프라인 저장을 쓸 수 없습니다.';

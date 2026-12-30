@@ -1,5 +1,5 @@
 // 빌드할 때 VERSION과 FILES가 채워진다.
-const VERSION = '0a4b04ef1c', FILES = ["./index.html","./style.css","./logic.js","./store.js","./app.js","./manifest.webmanifest","./icon-192.png","./icon-512.png","./content.json"], CACHE = 'gas-study-' + VERSION;
+const VERSION = '1487c7854f', FILES = ["./index.html","./style.css","./logic.js","./store.js","./app.js","./manifest.webmanifest","./icon-192.png","./icon-512.png","./content.json"], CACHE = 'gas-study-' + VERSION;
 self.addEventListener('install', e => {
   // 하나라도 받지 못하면 설치가 실패하고 이전 버전이 계속 동작한다.
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).catch(async err => { await caches.delete(CACHE); throw err; }));
