@@ -68,7 +68,7 @@ function detail(t, L, B) {
   ${t.table ? `<div class="tw" tabindex="0"><table><thead><tr>${t.table.head.map(h => `<th>${fmt(h)}</th>`).join('')}</tr></thead><tbody>${t.table.rows.map(r => `<tr>${r.map(c => `<td>${fmt(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
   ${t.formulas ? `<h2>공식과 단위</h2><dl class="fm">${t.formulas.map(f => `<dt>${fmt(f.n)}</dt><dd><span class="f">${fmt(f.f)}</span><small>${fmt(f.u)}</small></dd>`).join('')}</dl>` : ''}
   ${t.examples ? `<h2>예제</h2>${t.examples.map(e => `<div class="card"><strong>${fmt(e.q)}</strong><p>${fmt(e.a)}</p></div>`).join('')}` : ''}
-  <h2>주의할 점</h2><ul>${t.cautions.map(c => `<li>${fmt(c)}</li>`).join('')}</ul>${srcList(t.sources)}
+  ${t.cautions?.length ? `<h2>주의할 점</h2><ul>${t.cautions.map(c => `<li>${fmt(c)}</li>`).join('')}</ul>` : ''}${srcList(t.sources)}
   <div class="row"><button id="learn">${L[t.id] ? '✓ 학습완료' : '학습완료로 표시'}</button><button data-go="c" ${nc ? '' : 'disabled'}>이 주제 빈칸 ${nc}</button><button class="main" data-go="q" ${nq ? '' : 'disabled'}>이 주제 문제 ${nq}</button></div>`;
 }
 
