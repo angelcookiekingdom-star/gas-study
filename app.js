@@ -285,7 +285,7 @@ function settings() {
   <div class="card">${seg('scale', '글자 크기', [['0.9', '작게'], ['1', '보통'], ['1.15', '크게'], ['1.3', '아주 크게']], f)}</div>
   <div class="card"><strong>기록 백업</strong><p class="sub">휴대폰과 태블릿의 기록은 자동으로 합쳐지지 않습니다. 한쪽에서 내보낸 파일을 다른 쪽에서 가져오면 덮어쓰지 않고 합칩니다.</p>
   <div class="row"><button class="main" id="ex1">내보내기</button><button id="im">가져오기</button></div><input type="file" id="file" accept=".json,application/json" hidden><div id="msg"></div></div>
-  <div class="card"><strong>기출 자료</strong><p class="sub">${pack() ? `${esc(pack().name)} ${pack().questions.length}문제가 들어 있습니다. (자료 버전 ${esc(pack().version)})` : '아직 없습니다. 받은 기출 자료 파일(가스기사_기출_2022.json)을 휴대폰과 태블릿에서 한 번씩 가져오세요.'} 기출은 이 기기에만 저장되고 기록 백업에는 들어가지 않습니다.</p>
+  <div class="card"><strong>기출 자료</strong><p class="sub">${pack() ? `${esc(pack().name)} ${pack().questions.length}문제가 들어 있습니다. (자료 버전 ${esc(pack().version)})` : '아직 없습니다. 받은 기출 자료 파일(가스기사_기출.json)을 휴대폰과 태블릿에서 한 번씩 가져오세요.'} 기출은 이 기기에만 저장되고 기록 백업에는 들어가지 않습니다.</p>
   <button id="pk">${pack() ? '새 파일로 바꾸기' : '기출 가져오기'}</button><input type="file" id="pkf" accept=".json,application/json" hidden><div id="pmsg"></div></div>
   <div class="card"><strong>기록 초기화</strong><p class="sub">풀이 기록 ${D().answers.length}개, 진도, 북마크, 설정을 이 기기에서 모두 지웁니다.</p><button class="danger" id="reset">초기화</button></div>
   <p class="sub">${offText()}<br>자료 버전 ${esc(C.version || '개발')} · 이론 ${C.theory.length} · 빈칸 ${C.clozes.length} · 문제 ${C.questions.length}</p>`;
