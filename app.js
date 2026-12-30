@@ -36,7 +36,7 @@ function home() {
   <div class="stats"><div class="card"><div class="sub">${Store.get('exam_date') ? '시험까지' : '시험까지 (가정일)'}</div><div class="big">${left > 0 ? 'D-' + left : left === 0 ? 'D-day' : '종료'}</div><a href="#settings" class="sub">${exam()}</a></div>
   <div class="card"><div class="sub">오늘 복습</div><div class="big">${d.length}</div><a href="#review" class="sub">복습 보기</a></div>
   <div class="card"><div class="sub">최근 점수</div><div class="big">${last ? pct(last.score, last.items.length) + '점' : '–'}</div>${last ? `<a href="#result/${last.id}" class="sub">결과 보기</a>` : '<span class="sub">아직 풀이 없음</span>'}</div></div>
-  ${open ? `<a class="btn main" style="width:100%;margin-bottom:12px" href="#run/${open.id}">풀던 ${open.kind === 'q' ? '문제' : '빈칸'} 이어하기 (${Object.keys(open.sel).length}/${open.items.length})</a>` : ''}
+  ${open ? `<a class="btn main" style="width:100%;margin-bottom:12px" href="#run/${open.id}">풀던 ${open.mock ? '모의고사' : open.kind === 'q' ? '문제' : '빈칸'} 이어하기 (${Object.keys(open.sel).length}/${open.items.length})</a>` : ''}
   <div class="row"><a class="btn ${open ? '' : 'main'}" href="#theory">이론 보기</a><a class="btn" href="#cloze">빈칸 채우기</a><a class="btn" href="#quiz">문제 풀기</a></div>
   <h2>이론 진도</h2><div class="card">${rows}</div>
   <p class="sub" id="off">${offText()}</p><p class="sub">지금 들어 있는 단원: ${[...new Set(C.theory.map(t => secOf(t.topic)))].map(s => esc(SEC.get(s))).join(', ')}. 문제는 모두 직접 만든 예상문제입니다.</p>`;
@@ -89,19 +89,29 @@ function quizSet() {
   ${seg('count', '문항 수', [['10', '10'], ['20', '20'], ['40', '40']], '10')}${seg('origin', '구분', [['all', '전체'], ['past', '기출'], ['expected', '예상']], 'all')}
   ${seg('mode', '고르는 방식', [['smart', '추천 순서'], ['unseen', '안 푼 문제'], ['wrong', '오답만'], ['random', '무작위']], 'smart')}
   <p class="sub">추천 순서는 복습할 문제, 안 푼 문제, 오래전에 푼 문제 순입니다.</p><div id="msg"></div><button class="main" id="go" style="width:100%">시작</button></div></div>
-  <div class="card"><strong>모의고사 80문항</strong><p class="sub">과목마다 20문항이 모이면 열립니다. 기출은 자료를 받은 뒤 추가합니다.</p><button disabled>준비 중</button></div>`;
-  bindScope(); $('#go').onclick = () => startQ({ topics: picked(), count: +val('count'), origin: val('origin'), mode: val('mode') });
+  <div class="card"><strong>모의고사 80문항</strong><p class="sub">4과목을 20문항씩 ${C.config.mock.minutes}분 동안 풉니다. 앱을 나가도 시간은 계속 흐르고, 시간이 끝나면 자동으로 채점합니다. 답하지 않은 문제는 오답입니다. 지금은 모두 직접 만든 예상문제입니다.</p><div id="mmsg"></div><button class="main" id="mock" style="width:100%">모의고사 시작</button>
+  ${mocks().length ? `<h3>지난 모의고사</h3><ul class="list">${mocks().slice(0, 10).map(a => { const j = Logic.judgeMock(a.sub, C.config.mock); return `<li><a href="#result/${a.id}"><span>${Logic.dayKey(a.submitted)} · 평균 ${num(j.average)}점</span><span class="${j.pass ? 'ok-t' : 'no-t'}">${j.pass ? '합격' : '불합격'}</span></a></li>`; }).join('')}</ul>` : ''}</div>`;
+  $('#mock').onclick = startMock; bindScope(); $('#go').onclick = () => startQ({ topics: picked(), count: +val('count'), origin: val('origin'), mode: val('mode') });
+}
+const mocks = () => D().attempts.filter(a => a.mock && a.submitted).sort((a, b) => b.submitted - a.submitted);
+const num = x => String(Math.round(x * 10) / 10), subName = s => C.taxonomy.find(x => x.id === s).name;
+function startMock() {
+  const used = {}; D().attempts.filter(a => a.mock).forEach(a => a.items.forEach(i => { used[i.id] = Math.max(used[i.id] || 0, a.started); }));
+  const r = Logic.pickMock(C.questions, C.config.mock.plan, { used, flagged: flagged() });
+  if (r.lack.length) { $('#mmsg').innerHTML = `<div class="note" role="status">문항이 부족해 시작할 수 없습니다. ${r.lack.map(l => `${esc(SEC.get(l.section))} ${l.have}/${l.need}`).join(', ')}</div>`; return; }
+  return begin('q', r, { count: r.items.length }, { mock: 1 });
 }
 function clozeSet() {
   view.innerHTML = `<h1>빈칸 채우기</h1><div class="cols"><div>${scope(C.clozes)}</div><div class="card">${seg('count', '문장 수', [['5', '5'], ['10', '10'], ['20', '20']], '10')}
   ${seg('level', '난이도', [['easy', '초급<br>고르기'], ['mid', '중급<br>1칸 쓰기'], ['hard', '고급<br>2~3칸 쓰기']], 'easy')}<div id="msg"></div><button class="main" id="go" style="width:100%">시작</button></div></div>`;
   bindScope(); $('#go').onclick = () => startC({ topics: picked(), count: +val('count'), level: val('level') });
 }
-async function begin(kind, r, opt) {
+async function begin(kind, r, opt, extra) {
   if (!r.items.length) return say(opt.mode === 'wrong' ? '이 범위에는 틀린 문제가 없습니다.' : opt.mode === 'unseen' ? '이 범위의 문제를 모두 풀었습니다.' : '조건에 맞는 항목이 없습니다. 범위를 확인해 주세요.');
   const old = openAttempt();
-  if (old) { if (!await ask('풀던 세트가 있습니다. 버리고 새로 시작할까요?', '새로 시작')) return; old.dropped = true; Store.put(old); }
+  if (old) { if (!await ask((old.mock ? '풀던 모의고사가' : '풀던 세트가') + ' 있습니다. 버리고 새로 시작할까요?', '새로 시작')) return; old.dropped = true; Store.put(old); }
   const a = { id: uid(), kind, opt, items: r.items, sel: {}, conf: {}, hold: {}, ms: {}, pos: 0, started: Date.now(), submitted: 0, short: r.items.length < opt.count ? r.available : 0 };
+  if (extra) { Object.assign(a, extra); a.end = a.started + C.config.mock.minutes * 6e4; a.seen = a.started; }
   Store.put(a); location.hash = '#run/' + a.id;
 }
 const startQ = o => begin('q', Logic.pickQuestions(C.questions, D().answers, { ...o, flagged: flagged(), examDate: exam() }), o);
@@ -112,16 +122,22 @@ function run(id) {
   const a = D().attempts.find(x => x.id === id);
   if (!a) return location.replace('#home');
   if (a.submitted) return location.replace('#result/' + id);
+  const M = a.kind === 'q' ? Q : CZ, kept = a.items.filter(i => M.has(i.id));   // 업데이트로 빠진 문항은 건너뛴다
+  if (!kept.length) { a.dropped = true; Store.put(a); return location.replace('#home'); }
+  if (kept.length < a.items.length) { a.items.forEach(i => { if (!M.has(i.id)) delete a.sel[i.id]; }); a.items = kept; a.pos = Math.min(a.pos, kept.length - 1); Store.put(a); }
+  if (a.mock && !Logic.mockTime(a, Date.now()).left) return finish(a);
   a.kind === 'q' ? runQ(a) : runC(a);
 }
 const spend = a => { const k = a.items[a.pos].id; a.ms[k] = (a.ms[k] || 0) + Math.min(Date.now() - shownAt, 6e5); shownAt = Date.now(); };
 function runQ(a) {
   const it = a.items[a.pos], q = Q.get(it.id), n = a.items.length, nSel = Object.keys(a.sel).length; shownAt = Date.now();
   const go = p => { spend(a); a.pos = p; Store.put(a); runQ(a); scrollTo(0, 0); };
-  const board = `<div class="board">${a.items.map((x, i) => `<button data-p="${i}" class="${a.sel[x.id] != null ? 'on' : ''} ${a.hold[x.id] ? 'hold' : ''}" ${i === a.pos ? 'aria-current="true"' : ''} aria-label="${i + 1}번${a.sel[x.id] != null ? ' 답함' : ''}${a.hold[x.id] ? ' 보류' : ''}">${i + 1}</button>`).join('')}</div><p class="sub">답한 문제 <span class="cnt">${nSel}</span>/${n}</p>`;
+  const cells = f => a.items.map((x, i) => f && x.sub !== f ? '' : `<button data-p="${i}" class="${a.sel[x.id] != null ? 'on' : ''} ${a.hold[x.id] ? 'hold' : ''}" ${i === a.pos ? 'aria-current="true"' : ''} aria-label="${i + 1}번${a.sel[x.id] != null ? ' 답함' : ''}${a.hold[x.id] ? ' 보류' : ''}">${i + 1}</button>`).join('');
+  const board = `${a.mock ? [...new Set(a.items.map(x => x.sub))].map(s => `<p class="sub">${esc(subName(s))}</p><div class="board">${cells(s)}</div>`).join('') : `<div class="board">${cells()}</div>`}<p class="sub">답한 문제 <span class="cnt">${nSel}</span>/${n}</p>`;
   view.innerHTML = `<div class="runbar"><button class="icon" id="quit" aria-label="나가기">✕</button><b>${a.pos + 1} / ${n}</b><span class="sub" id="clock"></span></div>
   ${a.short && a.pos === 0 ? `<div class="note">조건에 맞는 문제가 ${a.short}개뿐이라 ${n}문항으로 시작합니다.</div>` : ''}
-  <div class="split"><div><span class="chip">${q.origin === 'past' ? '기출' : '예상'}</span><span class="sub">${esc(TOPIC.get(q.topics[0]))}</span><p class="stem">${fmt(q.stem)}</p>
+  ${a.clock ? '<div class="note">기기 시계가 뒤로 바뀌어 남은 시간을 맞춰 두었습니다.</div>' : ''}
+  <div class="split"><div><span class="chip">${q.origin === 'past' ? '기출' : '예상'}</span><span class="sub">${esc(a.mock ? subName(it.sub) : TOPIC.get(q.topics[0]))}</span><p class="stem">${fmt(q.stem)}</p>
   ${it.order.map((o, i) => `<button class="opt" data-o="${o}" aria-pressed="${a.sel[q.id] === o}"><b>${i + 1}</b><span>${fmt(q.options[o])}</span></button>`).join('')}
   ${seg('conf', '확신도 (선택)', [['sure', '확실함'], ['unsure', '헷갈림'], ['guess', '찍음']], a.conf[q.id])}
   <div class="row"><button id="hold" aria-pressed="${!!a.hold[q.id]}">${a.hold[q.id] ? '보류 해제' : '보류 표시'}</button></div>
@@ -141,20 +157,33 @@ function runQ(a) {
   $('#submit').onclick = async () => {
     const miss = n - Object.keys(a.sel).length;
     if (miss === n) return ask('아직 답한 문제가 없습니다.', '계속 풀기');
-    if (miss && !await ask(`답하지 않은 문제가 ${miss}개 있습니다. 채점할까요?`, '채점')) return;
+    if (a.mock && !miss && !await ask('모의고사를 끝내고 채점할까요?', '채점')) return;
+    if (miss && !await ask(`답하지 않은 문제가 ${miss}개 있습니다. ${a.mock ? '오답으로 처리됩니다. ' : ''}채점할까요?`, '채점')) return;
     spend(a); await finish(a);
   };
-  const tick = () => { const s = Math.max(0, Math.floor((Date.now() - a.started) / 1000)), c = $('#clock'); if (c) c.textContent = `${Math.floor(s / 60)}분 ${s % 60}초`; };
+  const tick = () => {
+    if (!a.mock) return study();
+    const { left, back } = Logic.mockTime(a, Date.now()), s = Math.ceil(left / 1000), c = $('#clock');
+    if (!left) { spend(a); return finish(a); }
+    if (back) { Store.put(a); return runQ(a); }
+    if (s % 10 === 0) Store.put(a);
+    if (c) { c.textContent = `남은 시간 ${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; c.classList.toggle('no-t', left < 6e5); }
+  };
+  const study = () => { const s = Math.max(0, Math.floor((Date.now() - a.started) / 1000)), c = $('#clock'); if (c) c.textContent = `${Math.floor(s / 60)}분 ${s % 60}초`; };
   clearInterval(timer); timer = setInterval(tick, 1000); tick();
 }
 async function finish(a) {
-  const now = Date.now(); let score = 0; const rows = [];
+  if (a.submitted) return;
+  clearInterval(timer); $$('dialog').forEach(d => d.close('n'));
+  const now = a.mock ? Math.min(Date.now(), a.end) : Date.now(); let score = 0; const rows = [], sub = {};
+  a.submitted = now;
   for (const it of a.items) {
-    const q = Q.get(it.id), c = a.sel[it.id]; if (c == null) continue;   // 학습 모드의 미응답은 기록하지 않는다
+    const q = Q.get(it.id), c = a.sel[it.id] ?? null; if (c == null && !a.mock) continue;   // 학습 모드의 미응답은 기록하지 않는다
     const ok = Logic.gradeQuestion(q, c); if (ok) score++;
+    if (a.mock) { const s = sub[it.sub] = sub[it.sub] || [0, 0]; s[1]++; if (ok) s[0]++; }
     rows.push({ id: a.id + ':' + it.id, item: it.id, kind: 'q', ver: q.version, topics: q.topics, choice: c, correct: ok, conf: a.conf[it.id] || null, ms: a.ms[it.id] || 0, at: now, attempt: a.id });
   }
-  a.submitted = now; a.score = score; await Store.append(rows); await Store.put(a);
+  a.score = score; if (a.mock) a.sub = sub; await Store.append(rows); await Store.put(a);
   location.replace('#result/' + a.id);
 }
 
@@ -196,7 +225,7 @@ function runC(a) {
 // ---------- 결과 ----------
 function qResult(q, order, rec) {
   const c = rec ? rec.choice : null;
-  return `<div class="card"><span class="chip">${q.origin === 'past' ? '기출' : '예상'}</span><span class="${rec ? rec.correct ? 'ok-t' : 'no-t' : 'sub'}">${rec ? rec.correct ? '정답' : '오답' : '답하지 않음'}</span>${rec && rec.conf ? `<span class="sub"> · ${{ sure: '확실함', unsure: '헷갈림', guess: '찍음' }[rec.conf]}</span>` : ''}
+  return `<div class="card"><span class="chip">${q.origin === 'past' ? '기출' : '예상'}</span><span class="${rec ? rec.correct ? 'ok-t' : 'no-t' : 'sub'}">${rec && rec.choice != null ? rec.correct ? '정답' : '오답' : '답하지 않음'}</span>${rec && rec.conf ? `<span class="sub"> · ${{ sure: '확실함', unsure: '헷갈림', guess: '찍음' }[rec.conf]}</span>` : ''}
   <p class="stem">${fmt(q.stem)}</p>${order.map((o, i) => { const ok = q.answers.includes(o); return `<div class="btn opt ${ok ? 'ok' : o === c ? 'no' : ''}"><b>${i + 1}</b><span>${fmt(q.options[o])}</span>${ok || o === c ? `<span class="tag">${ok && o === c ? '내 답·정답' : ok ? '정답' : '내 답'}</span>` : ''}</div>`; }).join('')}
   <p><strong>해설</strong> ${fmt(q.explanation)}</p>${srcList(q.sources)}
   <div class="row"><a class="btn" href="#theory/${q.theory_refs[0]}">이론 보기</a><button data-mark="${q.id}">${marks()[q.id] ? '★ 북마크 해제' : '☆ 북마크'}</button><button data-flag="${q.id}">${flagged()[q.id] ? '신고 취소' : '오류 신고'}</button></div></div>`;
@@ -205,16 +234,17 @@ function bindItem() {
   $$('[data-mark]').forEach(b => b.onclick = () => b.textContent = toggle('bookmarks', b.dataset.mark) ? '★ 북마크 해제' : '☆ 북마크');
   $$('[data-flag]').forEach(b => b.onclick = () => b.textContent = toggle('flagged', b.dataset.flag) ? '신고 취소' : '오류 신고');
 }
-function result(id) {
+function result(id, all) {
   const a = D().attempts.find(x => x.id === id); if (!a || !a.submitted) return location.replace('#home');
   const R = new Map(Logic.effective(D().answers).filter(x => x.attempt === id).map(x => [x.item, x])), n = a.items.length, map = a.kind === 'q' ? Q : CZ;
-  const wrong = a.items.filter(i => { const r = R.get(i.id); return !r || !r.correct; }).map(i => i.id), sub = {};
-  a.items.forEach(i => { const x = map.get(i.id); if (!x) return; const s = (x.topics ? x.topics[0] : x.topic).slice(0, 2); sub[s] = sub[s] || [0, 0]; sub[s][1]++; if (R.get(i.id)?.correct) sub[s][0]++; });
-  const sec = Math.round(Object.values(a.ms).reduce((x, y) => x + y, 0) / 1000);
-  view.innerHTML = `<h1>${a.kind === 'q' ? '채점 결과' : '빈칸 결과'}</h1><div class="stats"><div class="card"><div class="sub">점수</div><div class="big">${pct(a.score, n)}점</div><span class="sub">${n}개 중 ${a.score}개 정답</span></div><div class="card"><div class="sub">걸린 시간</div><div class="big">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</div><span class="sub">문항당 ${Math.round(sec / n)}초</span></div></div>
-  <div class="card">${Object.entries(sub).map(([s, [r, t]]) => `<div class="prog"><span>${esc(C.taxonomy.find(x => x.id === s).name)}</span><span>${r}/${t}</span><div class="bar"><i style="width:${pct(r, t)}%"></i></div></div>`).join('')}</div>
+  const wrong = a.items.filter(i => { const r = R.get(i.id); return !r || !r.correct; }).map(i => i.id), sub = a.mock ? a.sub : {}, J = a.mock && Logic.judgeMock(a.sub, C.config.mock);
+  if (!a.mock) a.items.forEach(i => { const x = map.get(i.id); if (!x) return; const s = (x.topics ? x.topics[0] : x.topic).slice(0, 2); sub[s] = sub[s] || [0, 0]; sub[s][1]++; if (R.get(i.id)?.correct) sub[s][0]++; });
+  const sec = Math.round((a.mock ? a.submitted - a.started : Object.values(a.ms).reduce((x, y) => x + y, 0)) / 1000);
+  view.innerHTML = `<h1>${a.mock ? '모의고사 결과' : a.kind === 'q' ? '채점 결과' : '빈칸 결과'}</h1>${J ? `<div class="note ${J.pass ? 'ok' : ''}" id="verdict"><strong>${J.pass ? '합격 기준 통과' : '합격 기준 미달'}</strong><br>${J.low.length ? `40점 미만 과목: ${J.low.map(s => esc(subName(s))).join(', ')}` : J.pass ? '모든 과목 40점 이상, 평균 60점 이상입니다.' : `평균이 60점보다 ${num(60 - J.average)}점 모자랍니다.`}</div>` : ''}<div class="stats"><div class="card"><div class="sub">점수</div><div class="big">${J ? num(J.average) : pct(a.score, n)}점</div><span class="sub">${n}개 중 ${a.score}개 정답</span></div><div class="card"><div class="sub">걸린 시간</div><div class="big">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</div><span class="sub">문항당 ${Math.round(sec / n)}초</span></div></div>
+  <div class="card">${Object.entries(sub).map(([s, [r, t]]) => `<div class="prog"><span>${esc(C.taxonomy.find(x => x.id === s).name)}</span><span>${J ? num(J.scores[s]) + '점 · ' : ''}${r}/${t}</span><div class="bar"><i style="width:${pct(r, t)}%"></i></div></div>`).join('')}</div>
   <div class="row" style="margin-bottom:16px">${wrong.length ? `<button class="main" id="again">틀린 것만 다시 (${wrong.length})</button>` : ''}<a class="btn" href="${a.kind === 'q' ? '#quiz' : '#cloze'}">새로 풀기</a><a class="btn" href="#home">홈으로</a></div><div id="msg"></div>
-  <h2>${a.kind === 'q' ? '문항별 해설' : '문장별 결과'}</h2>${a.items.map(i => { const x = map.get(i.id); if (!x) return ''; const r = R.get(i.id); return a.kind === 'q' ? qResult(x, i.order, r) : `<div class="card"><span class="${r?.correct ? 'ok-t' : 'no-t'}">${r?.correct ? '정답' : '오답'}</span><p class="ctext">${drawCloze(x, i.hidden, b => `<span class="blank ${r?.correct ? 'ok' : 'no'}">${esc(b.span)}</span>`)}</p>${r?.correct ? '' : `<p class="sub">내가 쓴 답: ${esc((r?.choice || []).map(v => v || '(빈칸)').join(', '))}</p>`}<a href="#theory/${x.theory_ref}">이론 보기</a></div>`; }).join('')}`;
+  <h2>${a.kind === 'q' ? '문항별 해설' : '문장별 결과'}</h2>${a.mock ? `<div class="row" style="margin-bottom:12px"><button data-all="" aria-pressed="${!all}" class="${all ? '' : 'main'}">틀린 문제 ${wrong.length}</button><button data-all="1" aria-pressed="${!!all}" class="${all ? 'main' : ''}">전체 ${n}</button></div>` : ''}${(a.mock && !all ? a.items.filter(i => wrong.includes(i.id)) : a.items).map(i => { const x = map.get(i.id); if (!x) return ''; const r = R.get(i.id); return a.kind === 'q' ? qResult(x, i.order, r) : `<div class="card"><span class="${r?.correct ? 'ok-t' : 'no-t'}">${r?.correct ? '정답' : '오답'}</span><p class="ctext">${drawCloze(x, i.hidden, b => `<span class="blank ${r?.correct ? 'ok' : 'no'}">${esc(b.span)}</span>`)}</p>${r?.correct ? '' : `<p class="sub">내가 쓴 답: ${esc((r?.choice || []).map(v => v || '(빈칸)').join(', '))}</p>`}<a href="#theory/${x.theory_ref}">이론 보기</a></div>`; }).join('')}`;
+  $$('[data-all]').forEach(b => b.onclick = () => { const y = scrollY; result(id, b.dataset.all); scrollTo(0, y); });
   bindItem(); $('#again')?.addEventListener('click', () => (a.kind === 'q' ? startQ : startC)({ ...a.opt, topics: null, origin: 'all', ids: wrong, count: wrong.length, mode: 'random' }));
 }
 

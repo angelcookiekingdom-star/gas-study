@@ -113,6 +113,37 @@
     return { items, available: pool.length };
   }
 
+  // ---------- 모의고사 ----------
+  // plan: 세부항목별 문항 수. used: 문항별로 모의고사에 마지막으로 나온 시각(적게·오래전에 나온 것부터 고른다)
+  function pickMock(questions, plan, opt) {
+    const rnd = opt.rnd || Math.random, flagged = opt.flagged || {}, used = opt.used || {}, bySub = {}, lack = [];
+    for (const sec of Object.keys(plan)) {
+      const pool = shuffle(questions.filter(q => q.status === 'active' && !flagged[q.id] && q.topics[0].startsWith(sec + '-')), rnd)
+        .sort((a, b) => (a.priority === 'low') - (b.priority === 'low') || (used[a.id] || 0) - (used[b.id] || 0));
+      if (pool.length < plan[sec]) lack.push({ section: sec, need: plan[sec], have: pool.length });
+      const s = sec.slice(0, 2); (bySub[s] = bySub[s] || []).push(...pool.slice(0, plan[sec]));
+    }
+    const items = Object.keys(bySub).sort().flatMap(s => shuffle(bySub[s], rnd)).map(q => ({
+      id: q.id, ver: q.version, sub: q.topics[0].slice(0, 2),
+      order: q.shuffle === false ? q.options.map((_, i) => i) : shuffle(q.options.map((_, i) => i), rnd)
+    }));
+    return { items: lack.length ? [] : items, lack };
+  }
+  // sub: { S1: [맞힌 수, 문항 수], … }
+  function judgeMock(sub, rule) {
+    const keys = Object.keys(sub).sort(), scores = {};
+    for (const k of keys) scores[k] = sub[k][0] / sub[k][1] * 100;
+    const average = keys.reduce((s, k) => s + scores[k], 0) / keys.length, low = keys.filter(k => scores[k] < rule.subject_min);
+    return { scores, average, low, pass: !low.length && average >= rule.average_min };
+  }
+  // 기기 시계가 뒤로 바뀌면 바뀐 만큼 종료 시각도 옮겨 남은 시간을 지킨다
+  function mockTime(a, now) {
+    const back = a.seen && now < a.seen - 60000;
+    if (back) { a.end += now - a.seen; a.clock = 1; }
+    a.seen = back ? now : Math.max(a.seen || 0, now);
+    return { left: Math.max(0, a.end - a.seen), back: !!back };
+  }
+
   // 한 문장에서 가릴 칸을 고른다. 같은 묶음은 함께 가리지 않고, 직전에 가린 칸은 뒤로 미룬다.
   function pickBlanks(cloze, level, lastHidden, rnd) {
     rnd = rnd || Math.random; lastHidden = lastHidden || [];
@@ -168,5 +199,5 @@
     };
   }
 
-  return { dayKey, dayNum, numDay, shuffle, gradeQuestion, gradeBlank, toNumber, effective, byItem, reviewState, dueItems, pickQuestions, pickBlanks, pickClozes, skill, mergeRecords };
+  return { dayKey, dayNum, numDay, shuffle, gradeQuestion, gradeBlank, toNumber, effective, byItem, reviewState, dueItems, pickQuestions, pickMock, judgeMock, mockTime, pickBlanks, pickClozes, skill, mergeRecords };
 });
