@@ -185,6 +185,18 @@
     return out;
   }
 
+  // ---------- 기출 자료 파일: 형식이 맞는지 확인한다. 문제가 있으면 이유를, 없으면 null을 돌려준다 ----------
+  function packError(p, topics, theory) {
+    if (!p || p.app !== 'gas-study' || p.type !== 'past') return '기출 자료 파일이 아닙니다.';
+    if (p.format !== 1) return '이 앱보다 새로운 형식의 파일입니다. 앱을 먼저 업데이트해 주세요.';
+    const str = s => typeof s === 'string' && s.length > 0, seen = new Set();
+    const ok = q => q && /^P-[\w-]+$/.test(q.id) && !seen.has(q.id) && seen.add(q.id) && q.origin === 'past' && str(q.stem) && str(q.explanation) && Array.isArray(q.options) && q.options.length === 4 && q.options.every(str)
+      && Array.isArray(q.answers) && q.answers.length && q.answers.every(a => Number.isInteger(a) && a >= 0 && a < 4) && Array.isArray(q.topics) && q.topics.length && q.topics.every(t => topics.has(t))
+      && Array.isArray(q.theory_refs) && q.theory_refs.length && q.theory_refs.every(t => theory.has(t)) && Array.isArray(q.sources) && q.sources.every(s => str(s.note)) && (q.figure === undefined || /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(q.figure));
+    if (!Array.isArray(p.questions) || !p.questions.length) return '파일에 문제가 없습니다.';
+    const bad = p.questions.find(q => !ok(q)); return bad ? '파일의 문제 형식이 맞지 않습니다: ' + String(bad.id || '').slice(0, 30) : null;
+  }
+
   // ---------- 기록 합치기: 덮어쓰지 않는다 ----------
   function mergeRecords(a, b) {
     const uniq = (x, y, better) => {
@@ -199,5 +211,5 @@
     };
   }
 
-  return { dayKey, dayNum, numDay, shuffle, gradeQuestion, gradeBlank, toNumber, effective, byItem, reviewState, dueItems, pickQuestions, pickMock, judgeMock, mockTime, pickBlanks, pickClozes, skill, mergeRecords };
+  return { dayKey, dayNum, numDay, shuffle, gradeQuestion, gradeBlank, toNumber, effective, byItem, reviewState, dueItems, pickQuestions, pickMock, judgeMock, mockTime, pickBlanks, pickClozes, skill, packError, mergeRecords };
 });

@@ -56,3 +56,4 @@ dialog{border:0;border-radius:14px;background:var(--card);color:var(--ink);paddi
 @media(min-width:1000px){.only-list{display:none}.split.wide{grid-template-columns:320px minmax(0,1fr)}.split.wide>.side{max-height:calc(100vh - 90px)}main{padding-top:24px}}
 @media(max-width:999px){.split.wide{display:block}.split.wide.detail>.side{display:none}.split.wide.index>.side{display:block;position:static;max-height:none}.split.wide.index>.body{display:none}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
+.fig{display:block;max-width:100%;height:auto;background:#fff;border-radius:8px;padding:6px;margin:0 0 14px}

@@ -1,6 +1,7 @@
 // 저장소. 화면 코드는 load / append / put / exportAll / merge / clear 만 쓴다.
 const Store = (() => {
   const NAMES = ['answers', 'attempts', 'kv'];
+  const PACK = 'past_pack';   // 기출 자료. 기록 백업에 넣지 않고, 기록을 초기화해도 남긴다
   const mem = { answers: [], attempts: [], kv: [] };
   let db = null, persistent = false;
   const open = () => new Promise((ok, no) => {
@@ -27,16 +28,18 @@ const Store = (() => {
     put(attempt) { attempt.updated = Date.now(); up('attempts', attempt); return write('attempts', [JSON.parse(JSON.stringify(attempt))]).catch(fail); },
     get(id, def) { const r = mem.kv.find(k => k.id === id); return r ? r.v : def; },
     set(id, v) { const r = { id, v, at: Date.now() }; up('kv', r); return write('kv', [r]).catch(fail); },
-    exportAll() { return { app: 'gas-study', format: 1, exported: new Date().toISOString(), answers: mem.answers, attempts: mem.attempts, kv: mem.kv }; },
+    exportAll() { return { app: 'gas-study', format: 1, exported: new Date().toISOString(), answers: mem.answers, attempts: mem.attempts, kv: mem.kv.filter(k => k.id !== PACK) }; },
     async merge(file) {
       const list = v => Array.isArray(v) && v.every(r => r && typeof r === 'object' && typeof r.id === 'string');
       if (!file || file.app !== 'gas-study' || file.format !== 1 || !NAMES.every(n => list(file[n]))) throw new Error('이 앱의 기록 파일이 아닙니다.');
-      const before = mem.answers.length, m = Logic.mergeRecords(mem, file);
+      const before = mem.answers.length, m = Logic.mergeRecords(mem, { ...file, kv: file.kv.filter(k => k.id !== PACK) });
       for (const n of NAMES) { mem[n] = m[n]; await write(n, m[n]); }
       return mem.answers.length - before;
     },
     async clear() {
+      const pack = mem.kv.find(k => k.id === PACK);
       for (const n of NAMES) { mem[n] = []; if (db) await new Promise((ok, no) => { const t = db.transaction(n, 'readwrite'); t.objectStore(n).clear(); t.oncomplete = ok; t.onerror = () => no(t.error); }); }
+      if (pack) { mem.kv.push(pack); await write('kv', [pack]); }
     }
   };
 })();

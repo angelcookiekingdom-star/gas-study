@@ -14,6 +14,15 @@ const srcList = l => `<p class="sub">근거: ${l.map(s => esc(src(s))).join('<br
 const openAttempt = () => D().attempts.filter(a => !a.submitted && !a.dropped).sort((a, b) => b.started - a.started)[0];
 const due = () => Logic.dueItems(D().answers.filter(a => a.overrides || Q.has(a.item) || CZ.has(a.item)), exam(), Date.now()).filter(d => !flagged()[d.id]);
 
+const pack = () => Store.get('past_pack', null);
+const fig = q => q.figure ? `<img class="fig" src="${esc(q.figure)}" alt="문제의 그림 또는 표">` : '';
+// 기출은 앱 파일에 없고, 사용자가 기기마다 가져온 자료에서 읽어 문제 목록에 더한다
+function usePack() {
+  C.questions = C.questions.filter(q => q.origin !== 'past');
+  if (pack()) { const e = Logic.packError(pack(), TOPIC, T); if (e) console.warn(e); else C.questions.push(...pack().questions); }
+  Q = new Map(C.questions.map(q => [q.id, q]));
+}
+
 function ask(text, yes, cls = 'main') {
   return new Promise(ok => {
     const d = document.createElement('dialog');
@@ -39,7 +48,7 @@ function home() {
   ${open ? `<a class="btn main" style="width:100%;margin-bottom:12px" href="#run/${open.id}">풀던 ${open.mock ? '모의고사' : open.kind === 'q' ? '문제' : '빈칸'} 이어하기 (${Object.keys(open.sel).length}/${open.items.length})</a>` : ''}
   <div class="row"><a class="btn ${open ? '' : 'main'}" href="#theory">이론 보기</a><a class="btn" href="#cloze">빈칸 채우기</a><a class="btn" href="#quiz">문제 풀기</a></div>
   <h2>이론 진도</h2><div class="card">${rows}</div>
-  <p class="sub" id="off">${offText()}</p><p class="sub">지금 들어 있는 단원: ${[...new Set(C.theory.map(t => secOf(t.topic)))].map(s => esc(SEC.get(s))).join(', ')}. 문제는 모두 직접 만든 예상문제입니다.</p>`;
+  <p class="sub" id="off">${offText()}</p><p class="sub">지금 들어 있는 단원: ${[...new Set(C.theory.map(t => secOf(t.topic)))].map(s => esc(SEC.get(s))).join(', ')}. 예상문제는 직접 만들었습니다.${pack() ? ' ' + esc(pack().name) + ' ' + pack().questions.length + '문제가 들어 있습니다.' : ''}</p>`;
   $('#apply')?.addEventListener('click', () => { waiting.postMessage('apply'); });
 }
 const offText = () => offline === true ? '✓ 오프라인 준비 완료' : offline === false ? '오프라인 자료를 받는 중입니다. 인터넷 연결을 유지해 주세요.' : '이 화면에서는 오프라인 저장을 쓸 수 없습니다.';
@@ -88,8 +97,8 @@ function quizSet() {
   view.innerHTML = `<h1>문제 풀기</h1><div class="cols"><div>${scope(C.questions)}</div><div class="card">
   ${seg('count', '문항 수', [['10', '10'], ['20', '20'], ['40', '40']], '10')}${seg('origin', '구분', [['all', '전체'], ['past', '기출'], ['expected', '예상']], 'all')}
   ${seg('mode', '고르는 방식', [['smart', '추천 순서'], ['unseen', '안 푼 문제'], ['wrong', '오답만'], ['random', '무작위']], 'smart')}
-  <p class="sub">추천 순서는 복습할 문제, 안 푼 문제, 오래전에 푼 문제 순입니다.</p><div id="msg"></div><button class="main" id="go" style="width:100%">시작</button></div></div>
-  <div class="card"><strong>모의고사 80문항</strong><p class="sub">4과목을 20문항씩 ${C.config.mock.minutes}분 동안 풉니다. 앱을 나가도 시간은 계속 흐르고, 시간이 끝나면 자동으로 채점합니다. 답하지 않은 문제는 오답입니다. 지금은 모두 직접 만든 예상문제입니다.</p><div id="mmsg"></div><button class="main" id="mock" style="width:100%">모의고사 시작</button>
+  ${pack() ? '' : '<p class="sub">기출을 풀려면 <a href="#settings">설정</a>에서 기출 자료 파일을 가져오세요.</p>'}<p class="sub">추천 순서는 복습할 문제, 안 푼 문제, 오래전에 푼 문제 순입니다.</p><div id="msg"></div><button class="main" id="go" style="width:100%">시작</button></div></div>
+  <div class="card"><strong>모의고사 80문항</strong><p class="sub">4과목을 20문항씩 ${C.config.mock.minutes}분 동안 풉니다. 앱을 나가도 시간은 계속 흐르고, 시간이 끝나면 자동으로 채점합니다. 답하지 않은 문제는 오답입니다. ${pack() ? '예상문제와 기출을 섞어 냅니다.' : '지금은 모두 직접 만든 예상문제입니다.'}</p><div id="mmsg"></div><button class="main" id="mock" style="width:100%">모의고사 시작</button>
   ${mocks().length ? `<h3>지난 모의고사</h3><ul class="list">${mocks().slice(0, 10).map(a => { const j = Logic.judgeMock(a.sub, C.config.mock); return `<li><a href="#result/${a.id}"><span>${Logic.dayKey(a.submitted)} · 평균 ${num(j.average)}점</span><span class="${j.pass ? 'ok-t' : 'no-t'}">${j.pass ? '합격' : '불합격'}</span></a></li>`; }).join('')}</ul>` : ''}</div>`;
   $('#mock').onclick = startMock; bindScope(); $('#go').onclick = () => startQ({ topics: picked(), count: +val('count'), origin: val('origin'), mode: val('mode') });
 }
@@ -137,7 +146,7 @@ function runQ(a) {
   view.innerHTML = `<div class="runbar"><button class="icon" id="quit" aria-label="나가기">✕</button><b>${a.pos + 1} / ${n}</b><span class="sub" id="clock"></span></div>
   ${a.short && a.pos === 0 ? `<div class="note">조건에 맞는 문제가 ${a.short}개뿐이라 ${n}문항으로 시작합니다.</div>` : ''}
   ${a.clock ? '<div class="note">기기 시계가 뒤로 바뀌어 남은 시간을 맞춰 두었습니다.</div>' : ''}
-  <div class="split"><div><span class="chip">${q.origin === 'past' ? '기출' : '예상'}</span><span class="sub">${esc(a.mock ? subName(it.sub) : TOPIC.get(q.topics[0]))}</span><p class="stem">${fmt(q.stem)}</p>
+  <div class="split"><div><span class="chip">${q.origin === 'past' ? '기출' : '예상'}</span><span class="sub">${esc(a.mock ? subName(it.sub) : TOPIC.get(q.topics[0]))}</span><p class="stem">${fmt(q.stem)}</p>${fig(q)}
   ${it.order.map((o, i) => `<button class="opt" data-o="${o}" aria-pressed="${a.sel[q.id] === o}"><b>${i + 1}</b><span>${fmt(q.options[o])}</span></button>`).join('')}
   ${seg('conf', '확신도 (선택)', [['sure', '확실함'], ['unsure', '헷갈림'], ['guess', '찍음']], a.conf[q.id])}
   <div class="row"><button id="hold" aria-pressed="${!!a.hold[q.id]}">${a.hold[q.id] ? '보류 해제' : '보류 표시'}</button></div>
@@ -226,7 +235,7 @@ function runC(a) {
 function qResult(q, order, rec) {
   const c = rec ? rec.choice : null;
   return `<div class="card"><span class="chip">${q.origin === 'past' ? '기출' : '예상'}</span><span class="${rec ? rec.correct ? 'ok-t' : 'no-t' : 'sub'}">${rec && rec.choice != null ? rec.correct ? '정답' : '오답' : '답하지 않음'}</span>${rec && rec.conf ? `<span class="sub"> · ${{ sure: '확실함', unsure: '헷갈림', guess: '찍음' }[rec.conf]}</span>` : ''}
-  <p class="stem">${fmt(q.stem)}</p>${order.map((o, i) => { const ok = q.answers.includes(o); return `<div class="btn opt ${ok ? 'ok' : o === c ? 'no' : ''}"><b>${i + 1}</b><span>${fmt(q.options[o])}</span>${ok || o === c ? `<span class="tag">${ok && o === c ? '내 답·정답' : ok ? '정답' : '내 답'}</span>` : ''}</div>`; }).join('')}
+  <p class="stem">${fmt(q.stem)}</p>${fig(q)}${order.map((o, i) => { const ok = q.answers.includes(o); return `<div class="btn opt ${ok ? 'ok' : o === c ? 'no' : ''}"><b>${i + 1}</b><span>${fmt(q.options[o])}</span>${ok || o === c ? `<span class="tag">${ok && o === c ? '내 답·정답' : ok ? '정답' : '내 답'}</span>` : ''}</div>`; }).join('')}
   <p><strong>해설</strong> ${fmt(q.explanation)}</p>${srcList(q.sources)}
   <div class="row"><a class="btn" href="#theory/${q.theory_refs[0]}">이론 보기</a><button data-mark="${q.id}">${marks()[q.id] ? '★ 북마크 해제' : '☆ 북마크'}</button><button data-flag="${q.id}">${flagged()[q.id] ? '신고 취소' : '오류 신고'}</button></div></div>`;
 }
@@ -276,6 +285,8 @@ function settings() {
   <div class="card">${seg('scale', '글자 크기', [['0.9', '작게'], ['1', '보통'], ['1.15', '크게'], ['1.3', '아주 크게']], f)}</div>
   <div class="card"><strong>기록 백업</strong><p class="sub">휴대폰과 태블릿의 기록은 자동으로 합쳐지지 않습니다. 한쪽에서 내보낸 파일을 다른 쪽에서 가져오면 덮어쓰지 않고 합칩니다.</p>
   <div class="row"><button class="main" id="ex1">내보내기</button><button id="im">가져오기</button></div><input type="file" id="file" accept=".json,application/json" hidden><div id="msg"></div></div>
+  <div class="card"><strong>기출 자료</strong><p class="sub">${pack() ? `${esc(pack().name)} ${pack().questions.length}문제가 들어 있습니다. (자료 버전 ${esc(pack().version)})` : '아직 없습니다. 받은 기출 자료 파일(가스기사_기출_2022.json)을 휴대폰과 태블릿에서 한 번씩 가져오세요.'} 기출은 이 기기에만 저장되고 기록 백업에는 들어가지 않습니다.</p>
+  <button id="pk">${pack() ? '새 파일로 바꾸기' : '기출 가져오기'}</button><input type="file" id="pkf" accept=".json,application/json" hidden><div id="pmsg"></div></div>
   <div class="card"><strong>기록 초기화</strong><p class="sub">풀이 기록 ${D().answers.length}개, 진도, 북마크, 설정을 이 기기에서 모두 지웁니다.</p><button class="danger" id="reset">초기화</button></div>
   <p class="sub">${offText()}<br>자료 버전 ${esc(C.version || '개발')} · 이론 ${C.theory.length} · 빈칸 ${C.clozes.length} · 문제 ${C.questions.length}</p>`;
   if (window.__CONTENT__ && self !== top) { $('#ex1').disabled = $('#im').disabled = true; say('미리보기 화면에서는 백업을 쓸 수 없습니다. 설치용 앱에서 됩니다.'); }
@@ -288,6 +299,13 @@ function settings() {
   };
   $('#im').onclick = () => $('#file').click();
   $('#file').onchange = async e => { const file = e.target.files[0]; if (!file) return; try { const n = await Store.merge(JSON.parse(await file.text())); applyScale(); settings(); say(`합쳤습니다. 새로 추가된 풀이 기록 ${n}개`, true); } catch (x) { say(x instanceof SyntaxError ? '읽을 수 없는 파일입니다.' : x.message); } };
+  $('#pk').onclick = () => $('#pkf').click();
+  $('#pkf').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return; let p, x;
+    try { p = JSON.parse(await file.text()); x = Logic.packError(p, TOPIC, T); } catch { x = '읽을 수 없는 파일입니다.'; }
+    if (!x) { await Store.set('past_pack', p); usePack(); settings(); }
+    $('#pmsg').innerHTML = `<div class="note ${x ? '' : 'ok'}" role="status">${x ? esc(x) : `기출 ${p.questions.length}문제를 넣었습니다.`}</div>`;
+  };
   $('#reset').onclick = async () => { if (await ask('이 기기의 모든 기록을 지웁니다. 되돌릴 수 없습니다. 먼저 내보내기로 백업했는지 확인하세요.', '모두 지우기', 'danger')) { await Store.clear(); applyScale(); settings(); say('기록을 지웠습니다.', true); } };
 }
 const applyScale = () => document.documentElement.style.setProperty('--scale', Store.get('scale', '1'));
@@ -328,7 +346,7 @@ async function setupOffline() {
   const bad = m => { $('#banner').textContent = m; };
   Store.onerror = () => bad('기록을 저장하지 못했습니다. 저장 공간을 확인하고 설정에서 기록을 내보내 주세요.');
   await Store.load(); if (!Store.persistent) bad('이 화면에서는 기록이 저장되지 않습니다. 창을 닫으면 풀이 기록이 사라집니다.');
-  applyScale(); if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  usePack(); applyScale(); if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   addEventListener('hashchange', route); route(); setupOffline();
 })().catch(e => { console.error(e); view.innerHTML = '<p>앱을 열지 못했습니다. 인터넷에 연결한 뒤 다시 열어 주세요.</p>'; });
 })();
