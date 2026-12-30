@@ -116,7 +116,7 @@ function clozeSet() {
   bindScope(); $('#go').onclick = () => startC({ topics: picked(), count: +val('count'), level: val('level') });
 }
 async function begin(kind, r, opt, extra) {
-  if (!r.items.length) return say(opt.mode === 'wrong' ? '이 범위에는 틀린 문제가 없습니다.' : opt.mode === 'unseen' ? '이 범위의 문제를 모두 풀었습니다.' : '조건에 맞는 항목이 없습니다. 범위를 확인해 주세요.');
+  if (!r.items.length) return say(opt.mode === 'wrong' ? '이 범위에는 틀린 문제가 없습니다.' : opt.mode === 'unseen' ? '이 범위의 문제를 모두 풀었습니다.' : opt.level === 'hard' ? '이 범위에는 두 칸 이상 가릴 문장이 없습니다. 중급으로 풀거나 범위를 넓혀 주세요.' : '조건에 맞는 항목이 없습니다. 범위를 확인해 주세요.');
   const old = openAttempt();
   if (old) { if (!await ask((old.mock ? '풀던 모의고사가' : '풀던 세트가') + ' 있습니다. 버리고 새로 시작할까요?', '새로 시작')) return; old.dropped = true; Store.put(old); }
   const a = { id: uid(), kind, opt, items: r.items, sel: {}, conf: {}, hold: {}, ms: {}, pos: 0, started: Date.now(), submitted: 0, short: r.items.length < opt.count ? r.available : 0 };
@@ -206,7 +206,7 @@ function runC(a) {
   const it = a.items[a.pos], c = CZ.get(it.id), n = a.items.length, ans = a.sel[it.id], done = !!ans; shownAt = Date.now();
   const H = it.hidden.map(i => c.blanks[i]), ovr = done && D().answers.some(x => x.overrides === a.id + ':' + it.id), right = done && (ovr || ans.every((v, i) => Logic.gradeBlank(H[i], v)));
   view.innerHTML = `<div class="runbar"><button class="icon" id="quit" aria-label="나가기">✕</button><b>${a.pos + 1} / ${n}</b></div>
-  ${a.short && a.pos === 0 ? `<div class="note">조건에 맞는 문장이 ${a.short}개뿐이라 ${n}문장으로 시작합니다.</div>` : ''}
+  ${a.short && a.pos === 0 ? `<div class="note">${a.opt.level === 'hard' ? '두 칸 이상 가릴' : '조건에 맞는'} 문장이 ${a.short}개뿐이라 ${n}문장으로 시작합니다.</div>` : ''}
   <span class="chip">${{ easy: '초급', mid: '중급', hard: '고급' }[a.opt.level]}</span><span class="sub">${esc(TOPIC.get(c.topic))}</span>
   <p class="ctext">${drawCloze(c, it.hidden, (b, k) => done ? `<span class="blank ${ovr || Logic.gradeBlank(b, ans[k]) ? 'ok' : 'no'}">${esc(b.span)}</span>` : `<span class="blank">${H.length > 1 ? '①②③'[k] : '?'}</span>`)}</p>
   ${done ? `<div class="card"><span class="${right ? 'ok-t' : 'no-t'}">${right ? '맞았습니다' : '틀렸습니다'}</span>${right && !ovr ? '' : `<p>내가 쓴 답: ${ans.map(v => esc(v || '(빈칸)')).join(', ')}</p>`}${srcList(c.sources)}

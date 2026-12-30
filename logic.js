@@ -159,10 +159,15 @@
     }
     return out.sort((a, b) => a - b);
   }
+  // 한 문장에서 동시에 가릴 수 있는 칸 수(같은 묶음은 하나만)
+  function maxBlanks(cloze) {
+    const g = cloze.blanks.map(b => b.exclusive_group);
+    return g.filter(x => !x).length + new Set(g.filter(Boolean)).size;
+  }
   function pickClozes(clozes, answers, opt) {
     const m = byItem(answers), rnd = opt.rnd || Math.random, flagged = opt.flagged || {};
     let pool = clozes.filter(c => c.status === 'active' && !flagged[c.id]
-      && (!opt.topics || opt.topics.includes(c.topic)) && (!opt.ids || opt.ids.includes(c.id)));
+      && (!opt.topics || opt.topics.includes(c.topic)) && (!opt.ids || opt.ids.includes(c.id)) && (opt.level !== 'hard' || maxBlanks(c) >= 2));
     pool = shuffle(pool, rnd).sort((a, b) => {
       const f = c => { const l = m.get(c.id); return l ? l[l.length - 1].at : 0; };
       return f(a) - f(b);
@@ -211,5 +216,5 @@
     };
   }
 
-  return { dayKey, dayNum, numDay, shuffle, gradeQuestion, gradeBlank, toNumber, effective, byItem, reviewState, dueItems, pickQuestions, pickMock, judgeMock, mockTime, pickBlanks, pickClozes, skill, packError, mergeRecords };
+  return { dayKey, dayNum, numDay, shuffle, gradeQuestion, gradeBlank, toNumber, effective, byItem, reviewState, dueItems, pickQuestions, pickMock, judgeMock, mockTime, pickBlanks, maxBlanks, pickClozes, skill, packError, mergeRecords };
 });
