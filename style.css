@@ -34,7 +34,7 @@ button:disabled{opacity:.45;cursor:default}button.danger{color:var(--no)}
 .list{list-style:none;padding:0;margin:0}.list>li{border-top:1px solid var(--line)}.list>li:first-child{border:0}
 .list a,.list .item{display:flex;gap:10px;align-items:center;min-height:50px;padding:8px 2px;color:inherit;text-decoration:none;width:100%}.list a>span:first-child{flex:1}
 .list a[aria-current]{color:var(--main);font-weight:700}.done{color:var(--ok);font-size:.85rem;white-space:nowrap}
-input[type=search],input[type=text],input[type=date]{font:inherit;color:inherit;background:var(--card);border:1px solid var(--sub);border-radius:10px;min-height:46px;padding:8px 12px;width:100%}
+input[type=search],input[type=text],input[type=password],input[type=date]{font:inherit;color:inherit;background:var(--card);border:1px solid var(--sub);border-radius:10px;min-height:46px;padding:8px 12px;width:100%}
 .theory ul{padding-left:1.2rem;margin:.4rem 0}.theory li{margin:.35rem 0}.sum{background:var(--main-soft);border-radius:10px;padding:10px 14px}
 .tw{overflow-x:auto;margin:14px 0}table{border-collapse:collapse;width:100%;font-size:.93rem}th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;min-width:88px}th{background:var(--main-soft)}
 .fm{display:grid;grid-template-columns:minmax(84px,auto) 1fr;gap:0 14px;margin:0}.fm>*{padding:10px 0;margin:0;border-top:1px solid var(--line)}.fm dt{color:var(--sub);font-size:.9rem;display:flex;align-items:center}.fm dd{overflow-x:auto}.fm .f{font-size:1.1rem;font-family:"Cambria Math","Noto Serif KR",serif;white-space:nowrap}.fm small{color:var(--sub);display:block}
@@ -57,3 +57,4 @@ dialog{border:0;border-radius:14px;background:var(--card);color:var(--ink);paddi
 @media(max-width:999px){.split.wide{display:block}.split.wide.detail>.side{display:none}.split.wide.index>.side{display:block;position:static;max-height:none}.split.wide.index>.body{display:none}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 .fig{display:block;max-width:100%;height:auto;background:#fff;border-radius:8px;padding:6px;margin:0 0 14px}
+.card hr{border:0;border-top:1px solid var(--line,#8884);margin:16px 0}

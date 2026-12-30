@@ -23,6 +23,54 @@ function usePack() {
   Q = new Map(C.questions.map(q => [q.id, q]));
 }
 
+// ---------- 기출 자동 업데이트 ----------
+// 앱과 같은 주소의 past.enc(암호문)를 받아 이 기기에서 푼다. 암호 자체는 저장하지 않고, 꺼내 볼 수 없는 키로 바꿔 이 기기에만 둔다.
+// past.meta.json: { version, size, sha256 }. past.enc: 'GSP1' + salt 16 + iv 12 + AES-256-GCM(gzip(기출 JSON)). 만드는 쪽은 scripts/seal.js
+const canSync = () => !window.__CONTENT__ && !!window.crypto?.subtle && 'DecompressionStream' in window;
+const sync = () => Store.get('past_sync', null);
+const BADKEY = '암호가 맞지 않습니다. 설정에서 암호를 다시 넣어 주세요.', LATER = '새 기출을 받지 못했습니다. 있던 기출은 그대로이고, 다음에 앱을 열 때 다시 확인합니다.';
+let syncing = null, packLater = false, packNew = 0;
+const cleanPass = t => t.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+const passKey = t => crypto.subtle.importKey('raw', new TextEncoder().encode(cleanPass(t)), 'HKDF', false, ['deriveKey']);
+async function unseal(buf, key) {
+  const u = new Uint8Array(buf), head = u.slice(0, 32); if (u.length < 48 || new TextDecoder().decode(u.slice(0, 4)) !== 'GSP1') throw new Error('형식');
+  const k = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: u.slice(4, 20), info: new TextEncoder().encode('gas-study past') }, key, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const z = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(20, 32), additionalData: head }, k, u.slice(32));
+  return JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+// 돌려주는 값: { state: 'new' | 'same' | 'error', text }. 실패하면 있던 자료를 그대로 둔다.
+function syncPack(key = sync()?.key) {
+  if (!canSync() || !key) return Promise.resolve(null);
+  return syncing ||= (async () => {
+    const first = sync()?.key !== key, s = first ? { key } : sync(), now = pack();
+    const end = async (state, text, more = {}) => {
+      if (!first && sync()?.key !== key) return null;   // 받는 사이에 연결을 해제했거나 암호를 바꿈
+      if (!first || state !== 'error') await Store.set('past_sync', { ...s, ...more, checked: Date.now(), error: state === 'error' ? text : null });
+      return { state, text };
+    };
+    const get = async f => { const r = await fetch(f, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(f + ' ' + r.status); return r; };
+    try {
+      const m = await (await get('./past.meta.json')).json();
+      if (!first && (m.sha256 === s.seen || m.version === now?.version)) return end('same', '기출이 최신입니다.');
+      const buf = await (await get('./past.enc?' + String(m.sha256).slice(0, 12))).arrayBuffer(), sum = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(x => x.toString(16).padStart(2, '0')).join('');
+      if (sum !== m.sha256) return end('error', LATER);   // 덜 받았거나 배포 중이라 파일이 섞임
+      let p; try { p = await unseal(buf, key); } catch { return end('error', BADKEY); }
+      const x = Logic.packError(p, TOPIC, T) || (p.version !== m.version && LATER); if (x) return end('error', x);
+      const seen = { seen: m.sha256 };
+      if (now && p.version === now.version) return end('same', '기출이 최신입니다.', seen);
+      if (now && (p.made || 0) < (now.made || 0)) return end('same', '이 기기의 기출이 더 새것이라 그대로 두었습니다.', seen);
+      if (!first && sync()?.key !== key) return null;
+      try { await Store.replace('past_pack', p); } catch { return end('error', '저장 공간이 모자라 새 기출을 넣지 못했습니다.'); }
+      packNew = p.questions.length; packLater = true; if (current.split('/')[0] !== 'run') { usePack(); packLater = false; }   // 풀이 중이면 화면을 옮길 때 바꾼다
+      return end('new', `기출을 새 버전으로 바꾸었습니다. (${p.questions.length}문제)`, seen);
+    } catch { return end('error', LATER); }
+  })().finally(() => { syncing = null; });
+}
+async function autoSync() {
+  const s = sync(); if (!s || !navigator.onLine || Date.now() - (s.checked || 0) < (s.error ? 6e4 : 6e5)) return;
+  const r = await syncPack(); if (r && ['', 'home'].includes(current)) home();
+}
+
 function ask(text, yes, cls = 'main') {
   return new Promise(ok => {
     const d = document.createElement('dialog');
@@ -41,6 +89,8 @@ function home() {
   const L = learned(), rows = C.taxonomy.map(s => { const ts = C.theory.filter(t => t.topic.startsWith(s.id)), n = ts.filter(t => L[t.id]).length; return ts.length ? `<div class="prog"><span>${esc(s.name)}</span><span class="sub">${n}/${ts.length}</span><div class="bar"><i style="width:${pct(n, ts.length)}%"></i></div></div>` : `<div class="prog"><span class="sub">${esc(s.name)}</span><span class="sub">준비 중</span></div>`; }).join('');
   view.innerHTML = `<div class="head"><h1>가스기사 필기</h1><a class="btn icon" href="#settings" aria-label="설정">⚙</a></div>
   ${waiting ? `<div class="note">새 버전을 받아 두었습니다. <button id="apply">지금 적용</button></div>` : ''}
+  ${packNew ? `<div class="note ok" id="pnew">기출을 새 버전으로 바꾸었습니다. (${packNew}문제) 풀이 기록은 그대로입니다.</div>` : ''}
+  ${sync()?.error === BADKEY ? `<div class="note" id="perr">기출 자동 업데이트: ${esc(sync().error)} <a href="#settings">설정 열기</a></div>` : ''}
   ${old ? `<div class="note">마지막 백업 후 7일이 지났습니다. <a href="#settings">기록 내보내기</a></div>` : ''}
   <div class="stats"><div class="card"><div class="sub">${Store.get('exam_date') ? '시험까지' : '시험까지 (가정일)'}</div><div class="big">${left > 0 ? 'D-' + left : left === 0 ? 'D-day' : '종료'}</div><a href="#settings" class="sub">${exam()}</a></div>
   <div class="card"><div class="sub">오늘 복습</div><div class="big">${d.length}</div><a href="#review" class="sub">복습 보기</a></div>
@@ -279,6 +329,19 @@ function item(id) {
 }
 
 // ---------- 설정 ----------
+function syncCard() {
+  if (!canSync()) return '';
+  const s = sync(), when = s?.checked ? new Date(s.checked).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  return `<hr><strong>기출 자동 업데이트</strong>` + (s ? `<p class="sub">연결되어 있습니다. 앱을 열 때 새 기출을 확인합니다.${when ? ` 마지막 확인: ${when}` : ''}${s.error ? `<br>${esc(s.error)}` : ''}</p><div class="row"><button id="snow">지금 확인</button><button id="soff">연결 해제</button></div>`
+    : `<p class="sub">기출 암호를 한 번 넣으면 앱을 열 때 새 기출을 자동으로 받습니다. 암호는 이 기기에서만 쓰고 기록 백업에는 들어가지 않습니다. 대문자·소문자와 줄표는 구별하지 않습니다.</p><label for="skey">기출 암호</label><input type="text" id="skey" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="son" style="margin-top:8px">연결</button>`) + '<div id="smsg"></div>';
+}
+function bindSync() {
+  const tell = r => { const n = $('#smsg'); if (n && r) n.innerHTML = `<div class="note ${r.state === 'error' ? '' : 'ok'}" role="status">${esc(r.text)}</div>`; };
+  const go = async (b, key) => { b.disabled = true; tell({ state: 'same', text: '확인하고 있습니다.' }); if (syncing) await syncing; const r = await syncPack(key); if (current !== 'settings') return; if (r?.state !== 'error' || !key) settings(); else b.disabled = false; tell(r); };
+  $('#son')?.addEventListener('click', e => { const k = $('#skey').value, b = e.target; if (cleanPass(k).length < 20) return tell({ state: 'error', text: '받은 암호를 끝까지 넣어 주세요.' }); passKey(k).then(x => go(b, x)); });
+  $('#snow')?.addEventListener('click', e => go(e.target));
+  $('#soff')?.addEventListener('click', async () => { if (await ask('자동 업데이트를 끄고 이 기기에서 암호를 지웁니다. 지금 있는 기출과 풀이 기록은 그대로 둡니다.', '연결 해제')) { await Store.set('past_sync', null); settings(); } });
+}
 function settings() {
   const f = Store.get('scale', '1');
   view.innerHTML = `<h1>설정</h1><div class="card"><label for="ex"><strong>응시일</strong></label><input type="date" id="ex" value="${exam()}"><p class="sub">접수 후 확정된 날짜를 넣으세요. 복습 일정이 이 날짜에 맞춰집니다. 정하지 않으면 ${C.config.exam_date_default}로 가정합니다.</p></div>
@@ -286,7 +349,7 @@ function settings() {
   <div class="card"><strong>기록 백업</strong><p class="sub">휴대폰과 태블릿의 기록은 자동으로 합쳐지지 않습니다. 한쪽에서 내보낸 파일을 다른 쪽에서 가져오면 덮어쓰지 않고 합칩니다.</p>
   <div class="row"><button class="main" id="ex1">내보내기</button><button id="im">가져오기</button></div><input type="file" id="file" accept=".json,application/json" hidden><div id="msg"></div></div>
   <div class="card"><strong>기출 자료</strong><p class="sub">${pack() ? `${esc(pack().name)} ${pack().questions.length}문제가 들어 있습니다. (자료 버전 ${esc(pack().version)})` : '아직 없습니다. 받은 기출 자료 파일(가스기사_기출.json)을 휴대폰과 태블릿에서 한 번씩 가져오세요.'} 기출은 이 기기에만 저장되고 기록 백업에는 들어가지 않습니다.</p>
-  <button id="pk">${pack() ? '새 파일로 바꾸기' : '기출 가져오기'}</button><input type="file" id="pkf" accept=".json,application/json" hidden><div id="pmsg"></div></div>
+  <button id="pk">${pack() ? '새 파일로 바꾸기' : '기출 가져오기'}</button><input type="file" id="pkf" accept=".json,application/json" hidden><div id="pmsg"></div>${syncCard()}</div>
   <div class="card"><strong>기록 초기화</strong><p class="sub">풀이 기록 ${D().answers.length}개, 진도, 북마크, 설정을 이 기기에서 모두 지웁니다.</p><button class="danger" id="reset">초기화</button></div>
   <p class="sub">${offText()}<br>자료 버전 ${esc(C.version || '개발')} · 이론 ${C.theory.length} · 빈칸 ${C.clozes.length} · 문제 ${C.questions.length}</p>`;
   if (window.__CONTENT__ && self !== top) { $('#ex1').disabled = $('#im').disabled = true; say('미리보기 화면에서는 백업을 쓸 수 없습니다. 설치용 앱에서 됩니다.'); }
@@ -299,7 +362,7 @@ function settings() {
   };
   $('#im').onclick = () => $('#file').click();
   $('#file').onchange = async e => { const file = e.target.files[0]; if (!file) return; try { const n = await Store.merge(JSON.parse(await file.text())); applyScale(); settings(); say(`합쳤습니다. 새로 추가된 풀이 기록 ${n}개`, true); } catch (x) { say(x instanceof SyntaxError ? '읽을 수 없는 파일입니다.' : x.message); } };
-  $('#pk').onclick = () => $('#pkf').click();
+  bindSync(); $('#pk').onclick = () => $('#pkf').click();
   $('#pkf').onchange = async e => {
     const file = e.target.files[0]; if (!file) return; let p, x;
     try { p = JSON.parse(await file.text()); x = Logic.packError(p, TOPIC, T); } catch { x = '읽을 수 없는 파일입니다.'; }
@@ -313,7 +376,7 @@ const applyScale = () => document.documentElement.style.setProperty('--scale', S
 // ---------- 화면 전환 ----------
 const routes = { home, theory, cloze: clozeSet, quiz: quizSet, review: () => review(), item, run, result, settings };
 function route() {
-  scrolls[current] = lastY; clearInterval(timer);
+  scrolls[current] = lastY; clearInterval(timer); if (packLater) { packLater = false; usePack(); }
   const h = location.hash.slice(1) || 'home', [name, arg] = h.split('/'); current = h;
   document.body.classList.toggle('running', name === 'run');
   (routes[name] || home)(arg);
@@ -348,5 +411,6 @@ async function setupOffline() {
   await Store.load(); if (!Store.persistent) bad('이 화면에서는 기록이 저장되지 않습니다. 창을 닫으면 풀이 기록이 사라집니다.');
   usePack(); applyScale(); if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   addEventListener('hashchange', route); route(); setupOffline();
+  autoSync(); document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(); }); addEventListener('online', autoSync);
 })().catch(e => { console.error(e); view.innerHTML = '<p>앱을 열지 못했습니다. 인터넷에 연결한 뒤 다시 열어 주세요.</p>'; });
 })();
