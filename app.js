@@ -147,7 +147,7 @@ function quizSet() {
   view.innerHTML = `<h1>문제 풀기</h1><div class="cols"><div>${scope(C.questions)}</div><div class="card">
   ${seg('count', '문항 수', [['10', '10'], ['20', '20'], ['40', '40']], '10')}${seg('origin', '구분', [['all', '전체'], ['past', '기출'], ['expected', '예상']], 'all')}
   ${seg('mode', '고르는 방식', [['smart', '추천 순서'], ['unseen', '안 푼 문제'], ['wrong', '오답만'], ['random', '무작위']], 'smart')}
-  ${pack() ? '' : '<p class="sub">기출을 풀려면 <a href="#settings">설정</a>에서 기출 자료 파일을 가져오세요.</p>'}<p class="sub">추천 순서는 복습할 문제, 안 푼 문제, 오래전에 푼 문제 순입니다.</p><div id="msg"></div><button class="main" id="go" style="width:100%">시작</button></div></div>
+  ${pack() ? '' : '<p class="sub">기출을 풀려면 <a href="#settings">설정</a>의 기출 자동 업데이트에 암호를 한 번 넣으세요.</p>'}<p class="sub">추천 순서는 복습할 문제, 안 푼 문제, 오래전에 푼 문제 순입니다.</p><div id="msg"></div><button class="main" id="go" style="width:100%">시작</button></div></div>
   <div class="card"><strong>모의고사 80문항</strong><p class="sub">4과목을 20문항씩 ${C.config.mock.minutes}분 동안 풉니다. 앱을 나가도 시간은 계속 흐르고, 시간이 끝나면 자동으로 채점합니다. 답하지 않은 문제는 오답입니다. ${pack() ? '예상문제와 기출을 섞어 냅니다.' : '지금은 모두 직접 만든 예상문제입니다.'}</p><div id="mmsg"></div><button class="main" id="mock" style="width:100%">모의고사 시작</button>
   ${mocks().length ? `<h3>지난 모의고사</h3><ul class="list">${mocks().slice(0, 10).map(a => { const j = Logic.judgeMock(a.sub, C.config.mock); return `<li><a href="#result/${a.id}"><span>${Logic.dayKey(a.submitted)} · 평균 ${num(j.average)}점</span><span class="${j.pass ? 'ok-t' : 'no-t'}">${j.pass ? '합격' : '불합격'}</span></a></li>`; }).join('')}</ul>` : ''}</div>`;
   $('#mock').onclick = startMock; bindScope(); $('#go').onclick = () => startQ({ topics: picked(), count: +val('count'), origin: val('origin'), mode: val('mode') });
@@ -348,8 +348,8 @@ function settings() {
   <div class="card">${seg('scale', '글자 크기', [['0.9', '작게'], ['1', '보통'], ['1.15', '크게'], ['1.3', '아주 크게']], f)}</div>
   <div class="card"><strong>기록 백업</strong><p class="sub">휴대폰과 태블릿의 기록은 자동으로 합쳐지지 않습니다. 한쪽에서 내보낸 파일을 다른 쪽에서 가져오면 덮어쓰지 않고 합칩니다.</p>
   <div class="row"><button class="main" id="ex1">내보내기</button><button id="im">가져오기</button></div><input type="file" id="file" accept=".json,application/json" hidden><div id="msg"></div></div>
-  <div class="card"><strong>기출 자료</strong><p class="sub">${pack() ? `${esc(pack().name)} ${pack().questions.length}문제가 들어 있습니다. (자료 버전 ${esc(pack().version)})` : '아직 없습니다. 받은 기출 자료 파일(가스기사_기출.json)을 휴대폰과 태블릿에서 한 번씩 가져오세요.'} 기출은 이 기기에만 저장되고 기록 백업에는 들어가지 않습니다.</p>
-  <button id="pk">${pack() ? '새 파일로 바꾸기' : '기출 가져오기'}</button><input type="file" id="pkf" accept=".json,application/json" hidden><div id="pmsg"></div>${syncCard()}</div>
+  <div class="card"><strong>기출 자료</strong><p class="sub">${pack() ? `${esc(pack().name)} ${pack().questions.length}문제가 들어 있습니다. (자료 버전 ${esc(pack().version)})` : '아직 없습니다. 아래 자동 업데이트에 암호를 한 번 넣으면 받습니다. 파일로 직접 넣을 수도 있습니다.'} 기출은 이 기기에만 저장되고 기록 백업에는 들어가지 않습니다.</p>
+  <button id="pk">${pack() ? '파일로 직접 바꾸기' : '파일로 가져오기'}</button><input type="file" id="pkf" accept=".json,application/json" hidden><div id="pmsg"></div>${syncCard()}</div>
   <div class="card"><strong>기록 초기화</strong><p class="sub">풀이 기록 ${D().answers.length}개, 진도, 북마크, 설정을 이 기기에서 모두 지웁니다.</p><button class="danger" id="reset">초기화</button></div>
   <p class="sub">${offText()}<br>자료 버전 ${esc(C.version || '개발')} · 이론 ${C.theory.length} · 빈칸 ${C.clozes.length} · 문제 ${C.questions.length}</p>`;
   if (window.__CONTENT__ && self !== top) { $('#ex1').disabled = $('#im').disabled = true; say('미리보기 화면에서는 백업을 쓸 수 없습니다. 설치용 앱에서 됩니다.'); }
