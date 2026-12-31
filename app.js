@@ -107,7 +107,7 @@ const offText = () => offline === true ? '✓ 오프라인 준비 완료' : offl
 function theory(id) {
   const L = learned(), B = marks(), t = T.get(id);
   const list = q => {
-    const hit = x => !q || JSON.stringify([x.title, x.summary, x.body, x.formulas, x.table, x.cautions, TOPIC.get(x.topic)]).toLowerCase().includes(q);
+    const hit = x => !q || JSON.stringify([x.title, x.summary, x.body, x.formulas, x.table, x.cautions, (x.figures || []).map(f => [f.title, f.cap]), TOPIC.get(x.topic)]).toLowerCase().includes(q);
     const h = topicsWith(C.theory).map(tp => { const l = C.theory.filter(x => x.topic === tp && hit(x)); return l.length ? `<h3>${esc(TOPIC.get(tp))}</h3><ul class="list">${l.map(x => `<li><a href="#theory/${x.id}" ${x.id === id ? 'aria-current="true"' : ''}><span>${B[x.id] ? '★ ' : ''}${esc(x.title)}</span>${L[x.id] ? '<span class="done">✓ 완료</span>' : ''}</a></li>`).join('')}</ul>` : ''; }).join('');
     return h || '<p>찾는 내용이 없습니다.</p>';
   };
@@ -125,6 +125,7 @@ function detail(t, L, B) {
   <div class="sum"><ul>${t.summary.map(s => `<li>${fmt(s)}</li>`).join('')}</ul></div>
   ${t.body.map(p => `<p>${fmt(p)}</p>`).join('')}
   ${t.table ? `<div class="tw" tabindex="0"><table><thead><tr>${t.table.head.map(h => `<th>${fmt(h)}</th>`).join('')}</tr></thead><tbody>${t.table.rows.map(r => `<tr>${r.map(c => `<td>${fmt(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+  ${(t.figures || []).map(f => `<figure class="dg"><strong>${esc(f.title)}</strong><div role="img" aria-label="${esc(f.alt)}">${f.svg}</div><figcaption>${fmt(f.cap)}</figcaption></figure>`).join('')}
   ${t.formulas ? `<h2>공식과 단위</h2><dl class="fm">${t.formulas.map(f => `<dt>${fmt(f.n)}</dt><dd><span class="f">${fmt(f.f)}</span><small>${fmt(f.u)}</small></dd>`).join('')}</dl>` : ''}
   ${t.examples ? `<h2>예제</h2>${t.examples.map(e => `<div class="card"><strong>${fmt(e.q)}</strong><p>${fmt(e.a)}</p></div>`).join('')}` : ''}
   ${t.cautions?.length ? `<h2>주의할 점</h2><ul>${t.cautions.map(c => `<li>${fmt(c)}</li>`).join('')}</ul>` : ''}${srcList(t.sources)}

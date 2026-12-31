@@ -58,3 +58,7 @@ dialog{border:0;border-radius:14px;background:var(--card);color:var(--ink);paddi
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 .fig{display:block;max-width:100%;height:auto;background:#fff;border-radius:8px;padding:6px;margin:0 0 14px}
 .card hr{border:0;border-top:1px solid var(--line,#8884);margin:16px 0}
+.dg{margin:14px 0;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:12px}.dg svg{display:block;width:100%;max-width:520px;height:auto;margin:10px auto 6px}.dg figcaption{color:var(--sub);font-size:.9rem}
+.dg text{fill:var(--ink);font-size:13px}.dg .s{font-size:12px}.dg .b{font-weight:700}
+.dg line,.dg path,.dg rect,.dg circle{fill:none;stroke:var(--sub);stroke-width:1.3}.dg .c1,.dg .c2,.dg .c3,.dg .c4{stroke-width:2.4;stroke-linejoin:round}.dg .c1{stroke:var(--main)}.dg .c2{stroke:var(--no)}.dg .c3{stroke:var(--ok)}.dg .c4{stroke:var(--warn)}
+.dg .da{stroke-dasharray:6 4}.dg .dt{stroke-dasharray:2 4}.dg .hx{fill:var(--sub);stroke:none}.dg .h1{fill:var(--main);stroke:none}.dg .h2{fill:var(--no);stroke:none}.dg .h3{fill:var(--ok);stroke:none}.dg .h4{fill:var(--warn);stroke:none}.dg .pt{fill:var(--ink);stroke:none}.dg .fa{fill:var(--main-soft);stroke:none}.dg .fb{fill:var(--no-soft);stroke:none}.dg .bx,.dg .gt{fill:var(--main-soft);stroke:var(--main)}
